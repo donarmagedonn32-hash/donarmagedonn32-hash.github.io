@@ -606,6 +606,43 @@ function deltaE2000(L1,a1,b1,L2,a2,b2){
     );
 }
 
+// ─── ОГИБАЮЩАЯ ПАЛИТРЫ ПО ТОНУ ────────────────────────────────────────────────
+// Для каждого сектора тона — какие светлота и насыщенность вообще достижимы
+// имеющимися кубиками. Палитра покрывает круг очень неравномерно: например, в
+// фиолетово-пурпурном секторе самый тёмный ЦВЕТНОЙ кубик — Medium Purple с L*≈29,
+// а светлее L*≈49 насыщенных нет вовсе. Без этой карты подбор про такие провалы
+// не знает и роняет тёмный фиолет в чёрный, а яркий — в бледно-розовый.
+const HUE_BINS=36, HUE_BW=360/HUE_BINS;
+const hueEnv=(()=>{
+    const env=[];
+    for(let i=0;i<HUE_BINS;i++){
+        const centre=i*HUE_BW+HUE_BW/2;
+        let Lmin=Infinity,Lmax=-Infinity,Cmax=0;
+        for(const c of palette){
+            if(c.chroma<18) continue;                    // серые не описывают сектор
+            let h=Math.atan2(c.lab.b,c.lab.a)*180/Math.PI; if(h<0)h+=360;
+            let dh=Math.abs(h-centre); if(dh>180)dh=360-dh;
+            if(dh>35) continue;
+            if(c.lab.l<Lmin)Lmin=c.lab.l;
+            if(c.lab.l>Lmax)Lmax=c.lab.l;
+            if(c.chroma>Cmax)Cmax=c.chroma;
+        }
+        env.push(Lmin===Infinity?null:{Lmin,Lmax,Cmax});
+    }
+    return env;
+})();
+
+// Веса «мягких» правил подбора. Меньше — ближе к чистому CIEDE2000.
+const MATCH = {
+    lift:     0.30,  // сжатие светлоты к достижимому диапазону (0 — жёсткая обрезка)
+    chroma:   0.45,  // штраф за обесцвечивание насыщенного цвета
+    chromaTol:0.45,  // какую долю насыщенности разрешаем потерять без штрафа
+    chromaOn: 25,    // с какой хромы правило вообще включается
+    chromaFull:50,   // с какой хромы работает в полную силу
+    hue:      0.40,  // штраф за уход по тону
+    neutral:  0.45,  // штраф за «расцвечивание» серого
+};
+
 function getNearestColor(r,g,b){
     const t=rgbToLab(r,g,b);
     if(COLOR_ALGO==='legacy'){
@@ -616,21 +653,94 @@ function getNearestColor(r,g,b){
         }
         return best;
     }
-    // v2: CIEDE2000 + «нейтральное смещение».
-    // У палитры есть провал в светлых нейтральных тонах (между Flat Silver и White
-    // нет серого), поэтому серый пиксель с лёгким оттенком легко «прыгает» в мятный
-    // или лавандовый. Если исходный цвет почти серый (низкая насыщенность) — штрафуем
-    // хроматичные цвета палитры пропорционально их насыщенности, чтобы серое
-    // оставалось серым/белым, а по-настоящему цветное не трогалось.
-    const Cs=Math.hypot(t.a,t.b);
-    const neutralness=Math.max(0,1-Cs/16);   // 1 у серого, 0 у насыщенного
+    // v2: CIEDE2000 + четыре поправки на то, что палитра — не непрерывный
+    // цветовой охват, а 49 конкретных кубиков с большими провалами.
+    const a=t.a, bLab=t.b;
+    const Cs=Math.hypot(a,bLab);
+    let L=t.l;
+    let hDeg=Math.atan2(bLab,a)*180/Math.PI; if(hDeg<0)hDeg+=360;
+    const env=hueEnv[Math.floor(hDeg/HUE_BW)%HUE_BINS];
+
+    // «Насколько цвет вообще претендует быть цветом»: 0 у серого, 1 у насыщенного.
+    const chromatic=Math.max(0,Math.min(1,(Cs-10)/20));
+
+    // (1) Гамут-маппинг по светлоте. Если в этом секторе тона нет кубиков нужной
+    // темноты/светлоты, цвет физически не выложить — но ронять его в чёрный хуже,
+    // чем сдвинуть в достижимый диапазон: тон сохраняется. Сжимаем, а не обрезаем,
+    // чтобы внутри тени осталась градация.
+    if(env && chromatic>0){
+        if(L<env.Lmin)      L+=((env.Lmin-(env.Lmin-L)*MATCH.lift)-L)*chromatic;
+        else if(L>env.Lmax) L+=((env.Lmax+(L-env.Lmax)*MATCH.lift)-L)*chromatic;
+    }
+
+    const need=env?Math.min(Cs,env.Cmax):Cs;   // насыщенность, которую есть смысл требовать
+    const satW=Math.max(0,Math.min(1,(Cs-MATCH.chromaOn)/(MATCH.chromaFull-MATCH.chromaOn)));
+    const allow=need*MATCH.chromaTol;
+    const neutralness=Math.max(0,1-Cs/16);     // 1 у серого, 0 у насыщенного
+
     let best=palette[0],d=Infinity;
     for(const c of palette){
-        let dd=deltaE2000(t.l,t.a,t.b,c.lab.l,c.lab.a,c.lab.b);
-        if(neutralness>0) dd+=neutralness*0.45*c.chroma;
+        let dd=deltaE2000(L,a,bLab,c.lab.l,c.lab.a,c.lab.b);
+
+        // (2) Не обесцвечивать. CIEDE2000 при высокой насыщенности делит ошибку по
+        // насыщенности на SC=1+0.045·C, поэтому охотно меняет яркую маджентовую
+        // деталь на бледно-розовую с той же светлотой. Штрафуем кубики, теряющие
+        // заметную долю насыщенности — но только для явно насыщенных пикселей,
+        // иначе полутона кожи схлопываются в один кубик.
+        if(satW>0) dd+=Math.max(0,(need-c.chroma)-allow)*MATCH.chroma*satW;
+
+        // (3) Держать тон. По той же причине (SH=1+0.015·C·T) промах по тону стоит
+        // дёшево, и фиолетовый уходит в коралловый с подходящей яркостью.
+        // Когда точного попадания всё равно нет, тон важнее яркости.
+        if(chromatic>0 && c.chroma>12){
+            let h2=Math.atan2(c.lab.b,c.lab.a)*180/Math.PI; if(h2<0)h2+=360;
+            let dh=Math.abs(hDeg-h2); if(dh>180)dh=360-dh;
+            dd+=dh*MATCH.hue*chromatic*Math.min(1,c.chroma/25);
+        }
+
+        // (4) Серое остаётся серым: у палитры провал в светлых нейтральных тонах
+        // (между Flat Silver и White нет серого), и серый пиксель с лёгким оттенком
+        // легко «прыгает» в мятный или лавандовый.
+        if(neutralness>0) dd+=neutralness*MATCH.neutral*c.chroma;
+
         if(dd<d){d=dd;best=c;}
     }
     return best;
+}
+
+// ─── СТАБИЛИЗАЦИЯ ПОСЛЕ ПОДБОРА ───────────────────────────────────────────────
+// В бедных зонах палитры первый и второй кандидат отличаются на доли ΔE, поэтому
+// соседние почти одинаковые ячейки расходятся по разным кубикам — область
+// покрывается «крапивой» из двух-трёх цветов. Проходим по готовой раскладке:
+// если ячейка одинока среди соседей, а какой-то другой кубик в окне и частый,
+// и не хуже по цвету — меняем. Границы и мелкие детали (глаза, блики) остаются:
+// у них соседей своего цвета достаточно либо разница по цвету слишком велика.
+function stabilizeIndexed(px,buf,N,tol=3.0){
+    const byId=new Map(palette.map(c=>[c.id,c]));
+    const out=px.slice();
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+        const i=y*N+x;
+        const cnt=new Map(); let self=0;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+            const nx=x+dx,ny=y+dy;
+            if(nx<0||ny<0||nx>=N||ny>=N) continue;
+            const c=px[ny*N+nx];
+            cnt.set(c.id,(cnt.get(c.id)||0)+1);
+            if((dx||dy)&&c.id===px[i].id) self++;
+        }
+        if(self>=2) continue;                       // ячейка не одинока — не трогаем
+        const t=rgbToLab(buf[i*3],buf[i*3+1],buf[i*3+2]);
+        const dSelf=deltaE2000(t.l,t.a,t.b,px[i].lab.l,px[i].lab.a,px[i].lab.b);
+        let bestId=null,bestCnt=self,bestD=Infinity;
+        for(const[id,k] of cnt){
+            if(id===px[i].id||k<3) continue;        // нужен реальный «локальный фон»
+            const cand=byId.get(id);
+            const dd=deltaE2000(t.l,t.a,t.b,cand.lab.l,cand.lab.a,cand.lab.b);
+            if(dd-dSelf<=tol && (k>bestCnt||(k===bestCnt&&dd<bestD))){bestId=id;bestCnt=k;bestD=dd;}
+        }
+        if(bestId!==null) out[i]=byId.get(bestId);
+    }
+    return out;
 }
 
 function rgbToHsl(r,g,b){
@@ -773,6 +883,58 @@ function autoCorrect(buf,N,strength){
             buf[i*3+1]=Math.max(0,Math.min(255,buf[i*3+1]*ratio));
             buf[i*3+2]=Math.max(0,Math.min(255,buf[i*3+2]*ratio));
         }
+    }
+
+    // 3) Подъём цветных теней в диапазон палитры
+    buf=chromaticShadowLift(buf,N,strength);
+    return buf;
+}
+
+// ─── ПОДЪЁМ ЦВЕТНЫХ ТЕНЕЙ В ДИАПАЗОН ПАЛИТРЫ ──────────────────────────────────
+// Самый тёмный ЦВЕТНОЙ кубик палитры — примерно L*29; всё, что темнее, выкладывается
+// только чёрным и тёмно-серым. У «неоновой» графики (тёмный фон + яркий свет) в эту
+// зону попадает половина кадра: у фиолетовой обложки медианная светлота L*≈15, то
+// есть больше половины ячеек темнее любого цветного кубика — и картинка покрывается
+// чёрными пятнами, которых в оригинале нет.
+// Поднимаем светлоту ТОЛЬКО там, где цвет насыщенный. Нейтральные тени (чёрные
+// волосы, одежда, тёмный фон) имеют нулевой вес и остаются чёрными, поэтому обычные
+// портреты этот шаг не трогает.
+// n — число ячеек сетки (как и в autoCorrect), пространственная раскладка тут не нужна.
+function chromaticShadowLift(buf,n,strength){
+    if(strength<=0) return buf;
+    const TARGET_Y=95;        // куда тянем медиану яркости цветных участков
+    const MIN_GAMMA=0.45;     // предел подъёма, чтобы не выбеливать картинку
+    const MIN_SHARE=0.06;     // ниже этой доли цветных ячеек считаем картинку нецветной
+    const w=new Float32Array(n), Y=new Float32Array(n);
+    let wsum=0;
+    for(let i=0;i<n;i++){
+        const r=buf[i*3],g=buf[i*3+1],b=buf[i*3+2];
+        Y[i]=0.2126*r+0.7152*g+0.0722*b;
+        const t=rgbToLab(r,g,b);
+        w[i]=Math.max(0,Math.min(1,(Math.hypot(t.a,t.b)-14)/20));
+        wsum+=w[i];
+    }
+    if(wsum<n*MIN_SHARE) return buf;
+    const arr=[];
+    for(let i=0;i<n;i++) if(w[i]>0.3) arr.push(Y[i]);
+    if(arr.length<n*MIN_SHARE) return buf;
+    arr.sort((a,b)=>a-b);
+    const med=arr[Math.floor(arr.length/2)];
+    if(med>=TARGET_Y) return buf;                     // уже в диапазоне
+    let gamma=Math.log(TARGET_Y/255)/Math.log(Math.max(2,med)/255);
+    gamma=Math.max(MIN_GAMMA,Math.min(1,gamma));
+    if(gamma>=0.999) return buf;
+    const fade=TARGET_Y*2.2;                          // света не трогаем: подъём
+    for(let i=0;i<n;i++){                             // только сплющил бы лицо
+        if(w[i]<=0||Y[i]<1) continue;
+        const s=Y[i]>=fade?0:Math.pow(1-Y[i]/fade,1.5);
+        if(s<=0) continue;
+        const tgt=255*Math.pow(Y[i]/255,gamma);
+        const nY=Y[i]+(tgt-Y[i])*w[i]*s*strength;
+        let f=nY/Y[i];
+        const mx=Math.max(buf[i*3],buf[i*3+1],buf[i*3+2],1);
+        f=Math.min(f,255/mx);                         // без клиппинга каналов — тон не уезжает
+        buf[i*3]*=f; buf[i*3+1]*=f; buf[i*3+2]*=f;
     }
     return buf;
 }
@@ -994,6 +1156,8 @@ function runDithering(){
             ae(1,0);ae(2,0);ae(-1,1);ae(0,1);ae(1,1);ae(0,2);
         }
     }
+    // Убираем «крапиву» из одиночных чужеродных кубиков, оставшуюся после подбора.
+    if(COLOR_ALGO!=='legacy') finalPixels=stabilizeIndexed(finalPixels,buf,gridSize);
     if(hasGenerated) drawPreview();
 }
 
