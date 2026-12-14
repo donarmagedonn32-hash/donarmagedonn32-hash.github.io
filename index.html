@@ -192,10 +192,10 @@
         section { padding: 100px 5%; max-width: 1200px; margin: 0 auto; }
         .section-title { text-align: center; font-size: 2.5rem; margin-bottom: 60px; font-weight: 800; }
 
-        /* СЕТКА (Шаги и Галерея) */
-        .steps-grid, .gallery-grid { display: grid; gap: 30px; grid-template-columns: 1fr; }
-        @media (min-width: 600px) { .steps-grid, .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
-        @media (min-width: 1024px) { .steps-grid { grid-template-columns: repeat(4, 1fr); } .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
+        /* Шаги */
+        .steps-grid { display: grid; gap: 30px; grid-template-columns: 1fr; }
+        @media (min-width: 600px) { .steps-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 1024px) { .steps-grid { grid-template-columns: repeat(4, 1fr); } }
 
         .step-card {
             background: var(--card-bg); padding: 40px 30px; border-radius: 20px;
@@ -207,12 +207,21 @@
         .step-card h3 { margin-bottom: 15px; font-size: 1.2rem; }
         .step-card p { color: var(--text-muted); font-size: 0.95rem; }
 
-        .gallery-item {
-            aspect-ratio: 1 / 1; background: #222; border-radius: 15px; overflow: hidden;
-            position: relative; display: flex; align-items: center; justify-content: center; color: #555;
+        /* Примеры из полной галереи */
+        #gallery { text-align: center; }
+        #gallery .section-title { margin-bottom: 12px; }
+        #gallery p { color: var(--text-muted); max-width: 620px; margin: 0 auto; font-size: clamp(1rem, 2vw, 1.1rem); }
+        .gallery-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: clamp(10px, 1.5vw, 20px); margin: clamp(24px, 4vw, 36px) 0;
         }
-        .gallery-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease; }
-        .gallery-item:hover img { transform: scale(1.1); }
+        @media (min-width: 800px) { .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        .gallery-item { aspect-ratio: 1; background: #222; border-radius: 15px; overflow: hidden; }
+        .gallery-item img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); }
+        @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+            .gallery-item img { transition: transform .35s ease; }
+            .gallery-item:hover img { transform: scale(1.22); }
+        }
 
         /* --- НОВЫЙ РАЗДЕЛ: АССОРТИМЕНТ --- */
         .assortment-wrapper {
@@ -530,10 +539,16 @@
         </div>
     </section>
 
-    <section id="gallery" class="fade-in-up" style="text-align:center;">
+    <section id="gallery" class="fade-in-up">
         <h2 class="section-title">Галерея работ</h2>
-        <p style="color:var(--text-muted); max-width:620px; margin:0 auto 40px; font-size:1.1rem;">Посмотри, как выглядят собранные обложки любимых треков из наших наборов.</p>
-        <a href="gallery.html" class="btn">Посмотреть галерею работ</a>
+        <p>Посмотри, как выглядят собранные обложки любимых треков из наших наборов.</p>
+        <a class="gallery-grid" href="gallery.html" aria-label="Открыть полную галерею работ">
+            <span class="gallery-item"><img src="work-5.webp" width="720" height="720" loading="lazy" alt="Чёрно-белый портрет с красным акцентом"></span>
+            <span class="gallery-item"><img src="work-7.webp" width="720" height="720" loading="lazy" alt="Портрет на синем фоне"></span>
+            <span class="gallery-item"><img src="work-8.webp" width="720" height="720" loading="lazy" alt="Пиксельный профиль на жёлтом фоне"></span>
+            <span class="gallery-item"><img src="work-9.webp" width="720" height="720" loading="lazy" alt="Красно-чёрная обложка из кубиков"></span>
+        </a>
+        <a href="gallery.html" class="btn">Посмотреть всю галерею</a>
     </section>
 
     <!-- Слайдер До / После -->
