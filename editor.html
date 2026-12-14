@@ -138,8 +138,8 @@
         [data-view] .artwork {
             position:absolute; aspect-ratio:1; height:auto; pointer-events:none;
             box-shadow:1px 2px 3px #24140d80, 5px 8px 13px #32180547;
-            box-shadow:0 .13cqi .18cqi #080002aa, .21cqi .48cqi .46cqi #10030680,
-                       .5cqi 1.1cqi 1.6cqi #0b020455;
+            box-shadow:0 .13cqi .18cqi #211e1a85, .21cqi .48cqi .46cqi #211e1a60,
+                       .5cqi 1.1cqi 1.6cqi #211e1a38;
         }
         [data-view] .artwork { border-radius:.55%; }
         [data-view] #previewCanvas { border-radius:inherit; image-rendering:auto; }
@@ -1194,14 +1194,14 @@ const formats={
 };
 function updateSceneSize(){
     const {side,stand}=formats[gridSize];
-    // У стены ориентируемся на конверты пластинок (~31 см на 153 пикселя).
-    const wallPxPerCm=153/31;
+    // На стене картина 32×32 занимает 17% ширины кадра. Остальные форматы пропорциональны ей.
+    const wallFraction=.17*side/formats[32].side;
     const shelfPxPerCm=largeStand.pixels/largeStand.width;
-    canvasFrame.style.setProperty('--wall-size',(side*wallPxPerCm/1254*100)+'%');
+    canvasFrame.style.setProperty('--wall-size',wallFraction*100+'%');
     canvasFrame.style.setProperty('--shelf-size',(side*shelfPxPerCm/1254*100)+'%');
     canvasFrame.style.setProperty('--stand-scale',stand.width*shelfPxPerCm/stand.pixels);
     // В крупном плане показываем фактуру при любом размере, сохраняя общий план в масштабе.
-    canvasFrame.style.setProperty('--wall-zoom',.54*1254/(side*wallPxPerCm));
+    canvasFrame.style.setProperty('--wall-zoom',.54/wallFraction);
     canvasFrame.style.setProperty('--shelf-zoom',.66*1254/(side*shelfPxPerCm));
     if(canvasFrame.dataset.view && requestedView===canvasFrame.dataset.view){
         const cm=String(side).replace('.',',');
