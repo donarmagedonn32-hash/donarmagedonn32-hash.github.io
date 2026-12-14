@@ -138,13 +138,15 @@
         [data-view] .artwork {
             position:absolute; aspect-ratio:1; height:auto; pointer-events:none;
             box-shadow:1px 2px 3px #24140d80, 5px 8px 13px #32180547;
-            box-shadow:.24cqi .3cqi .3cqi #24140d85, 1cqi 1.2cqi 1.65cqi #32180552;
+            box-shadow:0 .13cqi .18cqi #080002aa, .21cqi .48cqi .46cqi #10030680,
+                       .5cqi 1.1cqi 1.6cqi #0b020455;
         }
-        [data-view] #previewCanvas { border-radius:0; image-rendering:auto; }
+        [data-view] .artwork { border-radius:.55%; }
+        [data-view] #previewCanvas { border-radius:inherit; image-rendering:auto; }
         [data-view] .artwork::after {
             content:""; position:absolute; inset:0;
-            background:linear-gradient(115deg,#ffd79318,transparent 58%,#290e0014);
-            box-shadow:inset 1px 1px 0 #fff4, inset -1px -1px 0 #0005;
+            border-radius:inherit;
+            box-shadow:inset 0 1px 0 #ffffff14, inset -1px -1px 0 #0006;
         }
         [data-view="wall"] .artwork {
             width:var(--wall-size); top:35%; left:53%; transform:translate(-50%,-50%);
@@ -154,15 +156,30 @@
             transform:translateX(-50%) perspective(900px) rotateX(7deg);
             transform:translateX(-50%) perspective(130cqi) rotateX(7deg);
             box-shadow:0 2px 2px #24140d8c, 8px 7px 16px #2c130539;
-            box-shadow:0 .22cqi .22cqi #24140d8c, 1.7cqi 1.3cqi 2.8cqi #2c13053b;
+            box-shadow:0 .18cqi .22cqi #0c0104a6, .35cqi .72cqi 1.4cqi #17040654;
+        }
+        [data-view="shelf"] .artwork::before {
+            content:""; position:absolute; left:-6%; bottom:-3%;
+            width:112%; height:3%; z-index:-1;
+            background:radial-gradient(ellipse,#0d0103a6,transparent 70%);
         }
         [data-view="shelf"] .room-photo {
             transform:scale(var(--stand-scale)); transform-origin:50% 73.35%;
         }
-        [data-view="wall"].zoomed .scene { transform:scale(2.2); transform-origin:53% 35%; }
-        [data-view="shelf"].zoomed .scene { transform:scale(1.45); transform-origin:50% 49%; }
+        [data-view="wall"].zoomed .scene {
+            transform:translate(-3%,14%) scale(var(--wall-zoom)); transform-origin:53% 35%;
+        }
+        [data-view="shelf"].zoomed .room-photo {
+            transform:translateY(9%) scale(var(--shelf-zoom)) scale(var(--stand-scale));
+        }
+        /* Размер холста меняем до наклона, иначе браузер растягивает уменьшенную копию. */
+        [data-view="shelf"].zoomed .artwork {
+            width:66%; bottom:17.65%;
+            transform:translateX(-50%) perspective(calc(130cqi * var(--shelf-zoom))) rotateX(7deg);
+        }
         @media (prefers-reduced-motion:no-preference) {
-            .scene { transition:transform .24s ease; }
+            [data-view="wall"] .scene, [data-view="shelf"] .room-photo { transition:transform .24s ease; }
+            [data-view="shelf"] .artwork { transition:width .24s ease, bottom .24s ease, transform .24s ease; }
         }
         .zoom-btn {
             position:absolute; bottom:12px; right:12px; height:44px; width:44px;
@@ -1183,6 +1200,9 @@ function updateSceneSize(){
     canvasFrame.style.setProperty('--wall-size',(side*wallPxPerCm/1254*100)+'%');
     canvasFrame.style.setProperty('--shelf-size',(side*shelfPxPerCm/1254*100)+'%');
     canvasFrame.style.setProperty('--stand-scale',stand.width*shelfPxPerCm/stand.pixels);
+    // В крупном плане показываем фактуру при любом размере, сохраняя общий план в масштабе.
+    canvasFrame.style.setProperty('--wall-zoom',.54*1254/(side*wallPxPerCm));
+    canvasFrame.style.setProperty('--shelf-zoom',.66*1254/(side*shelfPxPerCm));
     if(canvasFrame.dataset.view && requestedView===canvasFrame.dataset.view){
         const cm=String(side).replace('.',',');
         viewStatus.textContent=cm+' × '+cm+' см · Масштаб примерный';
@@ -1464,17 +1484,83 @@ function drawLegoCell(ctx, px, py, s, r, g, b) {
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
 }
 
+// Только для интерьера. Один раз строим рельеф детали для каждого цвета.
+// В расчёт схемы, количество деталей и PDF по-прежнему идут исходные finalPixels.
+const roomTiles=new Map();
+function roomTile(color,size){
+    const key=color.id+':'+size;
+    if(roomTiles.has(key)) return roomTiles.get(key);
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=size;
+    const ctx=tile.getContext('2d');
+    const pixels=ctx.createImageData(size,size);
+    const bell=(x,y)=>Math.exp(-x*x-y*y);
+    for(let j=0;j<size;j++) for(let i=0;i<size;i++){
+        const x=(i+.5)/size-.5, y=(j+.5)/size-.5;
+        // Скруглённые рёбра пластины, верхний левый кант ловит свет.
+        const edge=.5-Math.max(Math.abs(x),Math.abs(y));
+        const corner=Math.hypot(Math.max(0,Math.abs(x)-.415),Math.max(0,Math.abs(y)-.415));
+        const bevel=Math.max(0,1-edge/.068);
+        let diffuse=1-.46*bevel, gloss=0;
+        if(y<-.435 || x<-.435) gloss=bevel*(y<-.435?28:12);
+        if(corner>.078){diffuse=.25;gloss=0;}
+
+        // Тень под выступом, боковина и фаска круглой верхней площадки.
+        const dx=x+.012, dy=y+.055;
+        const radius=Math.hypot(dx,dy);
+        diffuse*=1-.76*bell((x-.04)/.28,(y-.18)/.21);
+        if(Math.hypot(x,y-.025)<.303 && radius>.285){
+            diffuse=.42-.2*x;
+            gloss=3;
+        }
+        if(radius<=.3){
+            const rim=Math.max(0,(radius-.23)/.07);
+            const facing=(-.4*dx-.92*dy)/.3;
+            diffuse=1.09+facing*.2+rim*(facing*.36-.28);
+            gloss=8+38*bell((dx+.07)/.145,(dy+.12)/.13)
+                   +46*rim*Math.pow(Math.max(0,facing),4);
+        }
+        const k=(j*size+i)*4;
+        pixels.data[k]=color.r*diffuse+gloss;
+        pixels.data[k+1]=color.g*diffuse+gloss*.97;
+        pixels.data[k+2]=color.b*diffuse+gloss*.92;
+        pixels.data[k+3]=255;
+    }
+    ctx.putImageData(pixels,0,0);
+    roomTiles.set(key,tile);
+    return tile;
+}
+
+function drawRoomMosaic(ctx,size){
+    const width=previewCanvas.width;
+    ctx.save();
+    for(let i=0;i<finalPixels.length;i++){
+        ctx.drawImage(roomTile(finalPixels[i],size),(i%gridSize)*size,Math.floor(i/gridSize)*size);
+    }
+    // Один мягкий источник над всей картиной. Края и низ уходят в полутень.
+    const light=ctx.createRadialGradient(width*.42,width*.18,0,width*.42,width*.18,width*.95);
+    light.addColorStop(0,'rgba(255,246,236,.09)');
+    light.addColorStop(.33,'rgba(32,12,8,.01)');
+    light.addColorStop(.75,'rgba(12,5,4,.17)');
+    light.addColorStop(1,'rgba(7,3,2,.34)');
+    ctx.fillStyle=light;
+    ctx.fillRect(0,0,width,width);
+    ctx.restore();
+}
+
+
 function drawPreview(){
-    const ctx = previewCanvas.getContext('2d');
-    const s = previewCanvas.width / gridSize;
-
-    // Заливаем фон тёмным — именно он виден в зазорах между кубиками
-    ctx.fillStyle = canvasFrame.dataset.view ? '#181411' : '#ffffff';
-    ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
-
-    for(let y=0;y<gridSize;y++) for(let x=0;x<gridSize;x++){
-        const c=finalPixels[y*gridSize+x];
-        drawLegoCell(ctx,x*s,y*s,s,c.r,c.g,c.b);
+    const ctx=previewCanvas.getContext('2d');
+    const s=previewCanvas.width/gridSize;
+    if(canvasFrame.dataset.view){
+        drawRoomMosaic(ctx,s);
+    }else{
+        ctx.fillStyle='#ffffff';
+        ctx.fillRect(0,0,previewCanvas.width,previewCanvas.height);
+        for(let y=0;y<gridSize;y++) for(let x=0;x<gridSize;x++){
+            const c=finalPixels[y*gridSize+x];
+            drawLegoCell(ctx,x*s,y*s,s,c.r,c.g,c.b);
+        }
     }
     updateBreakdown();
 }
