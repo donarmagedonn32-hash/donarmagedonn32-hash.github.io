@@ -258,7 +258,9 @@
         /* Cropper */
         .cropper-wrap { height:260px; border-radius:10px; overflow:hidden; background:#000; }
 
-        /* Настройки не занимают место до раскрытия. */
+        .editor-actions { display:grid; gap:12px; }
+        .editor-actions[hidden], .editor-actions [hidden] { display:none; }
+        .canvas-frame:not(.editing) #previewCanvas { pointer-events:none; }
         .settings summary {
             min-height:48px; padding:0 14px; list-style:none; gap:10px;
             background:#1c1c1e; color:#eee; border:1px solid #ffffff20;
@@ -267,7 +269,8 @@
         .settings summary svg:first-child { color:var(--accent); }
         .settings .chevron { margin-left:auto; }
         .settings[open] .chevron { transform:rotate(180deg); }
-        .settings .sliders-list { margin-top:20px; }
+        .settings .sliders-list, .settings .tool-row, .settings .block-label { margin-top:18px; }
+        .settings summary svg { flex:none; }
         .settings-reset {
             font:600 12px 'Montserrat',sans-serif; color:#ddd; cursor:pointer;
             background:transparent; border:0; padding:12px 0 0; text-decoration:underline;
@@ -286,7 +289,7 @@
 
         /* Generate btn */
         .btn-generate {
-            width:100%; padding:14px; margin-top:20px;
+            width:100%; padding:14px;
             background:var(--accent); border:none; border-radius:10px;
             color:#fff; font-family:'Montserrat',sans-serif; font-size:15px; font-weight:700;
             cursor:pointer; transition:all .25s; letter-spacing:.5px;
@@ -363,6 +366,8 @@
         }
         @media (max-width:359px) {
             .view-switch svg { display:none; }
+            .settings summary { padding:0 10px; gap:6px; font-size:12px; }
+            .btn-download { padding:14px 8px; font-size:13px; }
         }
         @media (min-width:801px) and (max-height:500px) {
             .preview-panel { height:auto; position:relative; top:0; }
@@ -525,8 +530,16 @@
             </div>
         </div>
 
-        <!-- 4. НАСТРОЙКИ (скрыты до загрузки) -->
-        <div class="ctrl-block" id="slidersBlock" style="display:none;">
+        <!-- 4. ГЕНЕРАЦИЯ, СКАЧИВАНИЕ И НАСТРОЙКИ -->
+        <div class="ctrl-block editor-actions" id="actionsBlock" hidden>
+            <button class="btn-generate" id="generateBtn">Сгенерировать эскиз</button>
+            <button class="btn-download" id="downloadPdfBtn" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                Скачать инструкцию PDF
+            </button>
             <details class="settings" id="imageSettings">
                 <summary>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
@@ -561,53 +574,42 @@
                 </div>
                 <button class="settings-reset" id="resetSettings" type="button">Сбросить настройки</button>
             </details>
-            <button class="btn-generate" id="generateBtn">Сгенерировать эскиз</button>
+            <details class="settings" id="toolsBlock" hidden>
+                <summary>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3a9 9 0 1 0 0 18c1.7 0 2.4-1.6 1.6-2.9-1-1.6.1-3.1 1.8-3.1H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z"/>
+                        <g fill="currentColor" stroke="none"><circle cx="7" cy="12" r="1.25"/><circle cx="9.5" cy="8" r="1.25"/><circle cx="14" cy="7.5" r="1.25"/><circle cx="17.5" cy="10.5" r="1.25"/></g>
+                    </svg>
+                    Редактор пикселей и палитра
+                    <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="tool-row">
+                    <button class="tool-btn active" data-tool="brush">
+                        <span class="tb-icon">✏️</span>
+                        <span class="tb-label">Кисть</span>
+                    </button>
+                    <button class="tool-btn" data-tool="fill">
+                        <span class="tb-icon">🪣</span>
+                        <span class="tb-label">Заливка</span>
+                    </button>
+                    <button class="tool-btn" data-tool="colorize">
+                        <span class="tb-icon">🎨</span>
+                        <span class="tb-label">Все того цвета</span>
+                    </button>
+                </div>
+                <div class="hist-row">
+                    <button class="icon-btn" id="undoBtn" disabled>↩ Отменить</button>
+                    <button class="icon-btn" id="redoBtn" disabled>↪ Повторить</button>
+                </div>
+                <div class="block-label">Палитра COVRICK — выбери цвет для редактора</div>
+                <div id="paletteGrid" class="palette-grid"></div>
+            </details>
         </div>
 
-        <!-- 5. ИНСТРУМЕНТЫ (скрыты до генерации) -->
-        <div class="ctrl-block" id="toolsBlock" style="display:none;">
-            <div class="block-label">Редактор пикселей</div>
-            <div class="tool-row">
-                <button class="tool-btn active" data-tool="brush">
-                    <span class="tb-icon">✏️</span>
-                    <span class="tb-label">Кисть</span>
-                </button>
-                <button class="tool-btn" data-tool="fill">
-                    <span class="tb-icon">🪣</span>
-                    <span class="tb-label">Заливка</span>
-                </button>
-                <button class="tool-btn" data-tool="colorize">
-                    <span class="tb-icon">🎨</span>
-                    <span class="tb-label">Все того цвета</span>
-                </button>
-            </div>
-            <div class="hist-row">
-                <button class="icon-btn" id="undoBtn" disabled>↩ Отменить</button>
-                <button class="icon-btn" id="redoBtn" disabled>↪ Повторить</button>
-            </div>
-        </div>
-
-        <!-- 6. ПАЛИТРА (скрыта до генерации) -->
-        <div class="ctrl-block" id="paletteBlock" style="display:none;">
-            <div class="block-label">Палитра COVRICK — выбери цвет для редактора</div>
-            <div id="paletteGrid" class="palette-grid"></div>
-        </div>
-
-        <!-- 7. СПИСОК ДЕТАЛЕЙ (скрыт до генерации) -->
+        <!-- 5. СПИСОК ДЕТАЛЕЙ (скрыт до генерации) -->
         <div class="ctrl-block" id="breakdownBlock" style="display:none;">
             <div class="block-label">Список деталей</div>
             <div id="breakdownList" class="breakdown-list"></div>
-        </div>
-
-        <!-- 8. СКАЧАТЬ PDF (скрыт до генерации) -->
-        <div class="ctrl-block" id="downloadBlock" style="display:none;">
-            <button class="btn-download" id="downloadPdfBtn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-                    <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-                </svg>
-                Скачать инструкцию PDF
-            </button>
         </div>
 
     </div><!-- /controls-panel -->
@@ -1136,11 +1138,9 @@ const uploadZone      = document.getElementById('uploadZone');
 const imageToCrop     = document.getElementById('imageToCrop');
 const sizeBlock       = document.getElementById('sizeBlock');
 const cropBlock       = document.getElementById('cropBlock');
-const slidersBlock    = document.getElementById('slidersBlock');
+const actionsBlock    = document.getElementById('actionsBlock');
 const toolsBlock      = document.getElementById('toolsBlock');
-const paletteBlock    = document.getElementById('paletteBlock');
 const breakdownBlock  = document.getElementById('breakdownBlock');
-const downloadBlock   = document.getElementById('downloadBlock');
 const generateBtn     = document.getElementById('generateBtn');
 const previewCanvas   = document.getElementById('previewCanvas');
 const previewPlaceholder = document.getElementById('previewPlaceholder');
@@ -1304,7 +1304,9 @@ imageInput.addEventListener('change',e=>{
         historyStack=[]; redoStack=[];
         viewSwitch.hidden=true;
         selectView('grid');
-        for(const el of [canvasFrame,previewMeta,toolsBlock,paletteBlock,breakdownBlock,downloadBlock]){
+        toolsBlock.open=false;
+        toolsBlock.hidden=downloadPdfBtn.hidden=true;
+        for(const el of [canvasFrame,previewMeta,breakdownBlock]){
             el.style.display='none';
         }
         previewPlaceholder.style.display='flex';
@@ -1321,7 +1323,7 @@ imageInput.addEventListener('change',e=>{
         // Показываем блоки
         sizeBlock.style.display='block';
         cropBlock.style.display='block';
-        slidersBlock.style.display='block';
+        actionsBlock.hidden=false;
         // Инициализируем кроппер
         if(cropper) cropper.destroy();
         cropper=new Cropper(imageToCrop,{
@@ -1404,10 +1406,8 @@ function extractRawAndGenerate(){
         <div class="meta-chip">Размер: <strong>${gridSize}×${gridSize}</strong></div>
         <div class="meta-chip">Деталей: <strong>${gridSize*gridSize}</strong></div>`;
     // Показываем блоки редактора
-    toolsBlock.style.display='block';
-    paletteBlock.style.display='block';
+    toolsBlock.hidden=downloadPdfBtn.hidden=false;
     breakdownBlock.style.display='block';
-    downloadBlock.style.display='block';
     hasGenerated=true;
     historyStack=[];redoStack=[];
     undoBtn.disabled=true;redoBtn.disabled=true;
@@ -1610,6 +1610,11 @@ document.addEventListener('keydown',e=>{
 });
 
 // ─── ИНСТРУМЕНТЫ ─────────────────────────────────────────────────────────────
+toolsBlock.addEventListener('toggle',()=>{
+    canvasFrame.classList.toggle('editing',toolsBlock.open);
+    if(!toolsBlock.open) _isPainting=false;
+    else if(requestedView!=='grid') selectView('grid');
+});
 document.querySelectorAll('.tool-btn').forEach(btn=>{
     btn.addEventListener('click',()=>{
         document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
