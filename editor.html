@@ -57,7 +57,7 @@
         /* ── LAYOUT ────────────────────────────────────────────────── */
         .editor-layout {
             display: grid;
-            grid-template-columns: 1fr 400px;
+            grid-template-columns: minmax(0,1fr) 400px;
             min-height: 100vh;
             align-items: start;
         }
@@ -90,7 +90,11 @@
             border-radius: 14px;
             padding: 10px;
             width: 100%;
-            max-width: calc(100vh - var(--header-h) - 60px);
+            max-width: calc(100vh - var(--header-h) - 172px);
+            max-width: calc(100dvh - var(--header-h) - 172px);
+            position:relative;
+            overflow:hidden;
+            container-type:inline-size;
             aspect-ratio: 1 / 1;
             box-shadow: 0 4px 24px rgba(0,0,0,0.4);
             flex-shrink: 0;
@@ -105,8 +109,72 @@
             height: 100%;
         }
 
+        /* Один холст для всех видов, без повторного подбора цветов. */
+        .view-switch {
+            display:flex; flex-shrink:0; max-width:100%;
+            background:#1b1b1c; border:1px solid #303033; border-radius:14px; padding:4px;
+        }
+        .view-switch[hidden], .zoom-btn[hidden] { display:none; }
+        .view-switch button, .zoom-btn, .settings summary {
+            display:flex; align-items:center; justify-content:center; gap:8px;
+            font:700 13px 'Montserrat',sans-serif; cursor:pointer;
+            border:0; background:none; color:#c6c6ca; border-radius:10px;
+            transition:background .18s, color .18s;
+        }
+        .view-switch button { min-height:40px; padding:0 17px; white-space:nowrap; }
+        .view-switch button:hover, .settings summary:hover { background:#29292c; color:#fff; }
+        .view-switch button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+        .view-switch svg, .settings svg, .zoom-btn svg {
+            width:18px; height:18px; flex:none; stroke:currentColor; stroke-width:1.75;
+            stroke-linecap:round; stroke-linejoin:round; fill:none;
+        }
+        .scene, .artwork { width:100%; height:100%; }
+        .scene { position:relative; }
+        .room-photo { display:none; }
+        .canvas-frame[data-view] { padding:0; background:#242424; }
+        [data-view] .room-photo {
+            display:block; width:100%; height:100%; pointer-events:none; user-select:none;
+        }
+        [data-view] .artwork {
+            position:absolute; aspect-ratio:1; height:auto; pointer-events:none;
+            box-shadow:1px 2px 3px #24140d80, 5px 8px 13px #32180547;
+            box-shadow:.24cqi .3cqi .3cqi #24140d85, 1cqi 1.2cqi 1.65cqi #32180552;
+        }
+        [data-view] #previewCanvas { border-radius:0; image-rendering:auto; }
+        [data-view] .artwork::after {
+            content:""; position:absolute; inset:0;
+            background:linear-gradient(115deg,#ffd79318,transparent 58%,#290e0014);
+            box-shadow:inset 1px 1px 0 #fff4, inset -1px -1px 0 #0005;
+        }
+        [data-view="wall"] .artwork {
+            width:var(--wall-size); top:35%; left:53%; transform:translate(-50%,-50%);
+        }
+        [data-view="shelf"] .artwork {
+            width:var(--shelf-size); bottom:26.65%; left:49.9%; transform-origin:50% 100%;
+            transform:translateX(-50%) perspective(900px) rotateX(7deg);
+            transform:translateX(-50%) perspective(130cqi) rotateX(7deg);
+            box-shadow:0 2px 2px #24140d8c, 8px 7px 16px #2c130539;
+            box-shadow:0 .22cqi .22cqi #24140d8c, 1.7cqi 1.3cqi 2.8cqi #2c13053b;
+        }
+        [data-view="shelf"] .room-photo {
+            transform:scale(var(--stand-scale)); transform-origin:50% 73.35%;
+        }
+        [data-view="wall"].zoomed .scene { transform:scale(2.2); transform-origin:53% 35%; }
+        [data-view="shelf"].zoomed .scene { transform:scale(1.45); transform-origin:50% 49%; }
+        @media (prefers-reduced-motion:no-preference) {
+            .scene { transition:transform .24s ease; }
+        }
+        .zoom-btn {
+            position:absolute; bottom:12px; right:12px; height:44px; width:44px;
+            color:#fff; background:#101010cf; border:1px solid #ffffff36; border-radius:50%;
+        }
+        .zoom-btn:hover { background:#111; }
+        .zoomed .zoom-plus { display:none; }
+        .view-status { font-size:12px; color:#ddd; text-align:center; }
+        .view-status:empty { display:none; }
+        .preview-panel { scroll-margin-top:var(--header-h); }
         .preview-meta {
-            display: flex; gap:12px; flex-wrap:wrap; justify-content:center;
+            display: flex; gap:8px; flex-wrap:wrap; justify-content:center;
         }
         .meta-chip {
             padding: 5px 14px;
@@ -152,7 +220,7 @@
         .upload-zone svg { opacity:.35; }
         .upload-zone .uz-title { font-size:14px; font-weight:700; }
         .upload-zone .uz-sub   { font-size:12px; color:var(--muted); }
-        .upload-zone .uz-name  { font-size:13px; font-weight:600; color:var(--accent); }
+        .upload-zone .uz-name  { overflow-wrap:anywhere; max-width:100%; font-size:13px; font-weight:600; color:var(--accent); }
         #imageInput { display:none; }
 
         /* Size selector */
@@ -173,6 +241,22 @@
         /* Cropper */
         .cropper-wrap { height:260px; border-radius:10px; overflow:hidden; background:#000; }
 
+        /* Настройки не занимают место до раскрытия. */
+        .settings summary {
+            min-height:48px; padding:0 14px; list-style:none; gap:10px;
+            background:#1c1c1e; color:#eee; border:1px solid #ffffff20;
+        }
+        .settings summary::-webkit-details-marker { display:none; }
+        .settings summary svg:first-child { color:var(--accent); }
+        .settings .chevron { margin-left:auto; }
+        .settings[open] .chevron { transform:rotate(180deg); }
+        .settings .sliders-list { margin-top:20px; }
+        .settings-reset {
+            font:600 12px 'Montserrat',sans-serif; color:#ddd; cursor:pointer;
+            background:transparent; border:0; padding:12px 0 0; text-decoration:underline;
+            text-underline-offset:3px;
+        }
+        .settings-reset:hover { color:var(--accent); }
         /* Sliders */
         .sliders-list { display:flex; flex-direction:column; gap:16px; }
         .slider-row { display:flex; flex-direction:column; gap:6px; }
@@ -190,7 +274,8 @@
             color:#fff; font-family:'Montserrat',sans-serif; font-size:15px; font-weight:700;
             cursor:pointer; transition:all .25s; letter-spacing:.5px;
         }
-        .btn-generate:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(255,51,102,.4); }
+        .btn-generate:disabled { opacity:.55; cursor:wait; }
+        .btn-generate:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 8px 24px rgba(255,51,102,.4); }
 
         /* Toolbar */
         .tool-row { display:flex; gap:8px; flex-wrap:wrap; }
@@ -250,9 +335,26 @@
         }
         .btn-download:hover { background:#2a2a2a; border-color:rgba(255,255,255,.25); transform:translateY(-1px); }
 
+        @media (max-width:880px), (max-height:580px) {
+            .view-switch button { font-size:12px; padding:0 11px; gap:5px; }
+            .preview-meta { gap:5px; }
+            .meta-chip { padding:5px 9px; font-size:11px; }
+        }
+        @media (max-width:400px) {
+            .view-switch button { padding:0 9px; }
+            .view-switch svg { width:16px; height:16px; }
+        }
+        @media (max-width:359px) {
+            .view-switch svg { display:none; }
+        }
+        @media (min-width:801px) and (max-height:500px) {
+            .preview-panel { height:auto; position:relative; top:0; }
+            .canvas-frame { max-width:420px; }
+        }
+
         /* ── MOBILE ────────────────────────────────────────────────── */
         @media (max-width: 800px) {
-            .editor-layout { grid-template-columns:1fr; }
+            .editor-layout { grid-template-columns:minmax(0,1fr); }
             .preview-panel {
                 position:relative; top:0;
                 height:auto;
@@ -261,7 +363,7 @@
             }
             .canvas-frame {
                 width: 100%;
-                max-width: min(90vw, 90vw);
+                max-width: 90vw;
                 aspect-ratio: 1/1;
                 padding: 8px;
             }
@@ -270,7 +372,8 @@
                 height: 100% !important;
                 max-height: none;
             }
-            .controls-panel { padding:20px 16px; }
+            .controls-panel { padding:0 0 20px; min-height:0; }
+            .ctrl-block { padding:18px 16px; }
             .section-label { font-size:0.7rem; }
         }
         @media (max-width: 480px) {
@@ -328,10 +431,34 @@
             <p>Загрузи изображение<br>и нажми «Сгенерировать»</p>
         </div>
 
-        <div class="canvas-frame" id="canvasFrame" style="display:none;">
-            <canvas id="previewCanvas"></canvas>
+        <div class="view-switch" id="viewSwitch" role="group" aria-label="Вид эскиза" hidden>
+            <button type="button" data-mode="grid" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Эскиз
+            </button>
+            <button type="button" data-mode="wall" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 6-6 6 6"/><rect x="3" y="8" width="18" height="13" rx="1"/><path d="m6 18 5-5 3 3 2-2 2 2"/></svg>
+                На стене
+            </button>
+            <button type="button" data-mode="shelf" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="1"/><path d="M8 17v3h8v-3M2 21h20"/></svg>
+                На полке
+            </button>
         </div>
 
+        <div class="canvas-frame" id="canvasFrame" style="display:none;">
+            <div class="scene">
+                <img id="roomPhoto" class="room-photo" alt="">
+                <div class="artwork">
+                    <canvas id="previewCanvas" aria-label="Пиксельный эскиз"></canvas>
+                </div>
+            </div>
+            <button type="button" class="zoom-btn" id="zoomBtn" aria-label="Приблизить" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="zoom-plus" d="M10 7v6"/></svg>
+            </button>
+        </div>
+
+        <p id="viewStatus" class="view-status" role="status"></p>
         <div class="preview-meta" id="previewMeta" style="display:none;"></div>
     </div>
 
@@ -383,34 +510,41 @@
 
         <!-- 4. НАСТРОЙКИ (скрыты до загрузки) -->
         <div class="ctrl-block" id="slidersBlock" style="display:none;">
-            <div class="block-label">Шаг 4 — Настрой изображение</div>
-            <div class="sliders-list">
-                <div class="slider-row">
-                    <div class="sl-head"><span>Автокоррекция</span><span class="sl-val" id="autofixVal">0</span></div>
-                    <input type="range" id="autofix" min="0" max="100" value="0">
+            <details class="settings" id="imageSettings">
+                <summary>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+                    Настройки изображения
+                    <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="sliders-list">
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Автокоррекция</span><span class="sl-val" id="autofixVal">0</span></span>
+                        <input type="range" id="autofix" min="0" max="100" value="0">
+                    </label>
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Яркость</span><span class="sl-val" id="brightnessVal">0</span></span>
+                        <input type="range" id="brightness" min="-100" max="100" value="0">
+                    </label>
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Контраст</span><span class="sl-val" id="contrastVal">0</span></span>
+                        <input type="range" id="contrast" min="-100" max="100" value="0">
+                    </label>
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Насыщенность</span><span class="sl-val" id="saturationVal">0</span></span>
+                        <input type="range" id="saturation" min="-100" max="100" value="0">
+                    </label>
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Сглаживание</span><span class="sl-val" id="smoothingVal">0</span></span>
+                        <input type="range" id="smoothing" min="0" max="100" value="0">
+                    </label>
+                    <label class="slider-row">
+                        <span class="sl-head"><span>Резкость</span><span class="sl-val" id="sharpnessVal">10</span></span>
+                        <input type="range" id="sharpness" min="0" max="100" value="10">
+                    </label>
                 </div>
-                <div class="slider-row">
-                    <div class="sl-head"><span>Яркость</span><span class="sl-val" id="brightnessVal">0</span></div>
-                    <input type="range" id="brightness" min="-100" max="100" value="0">
-                </div>
-                <div class="slider-row">
-                    <div class="sl-head"><span>Контраст</span><span class="sl-val" id="contrastVal">0</span></div>
-                    <input type="range" id="contrast" min="-100" max="100" value="0">
-                </div>
-                <div class="slider-row">
-                    <div class="sl-head"><span>Насыщенность</span><span class="sl-val" id="saturationVal">0</span></div>
-                    <input type="range" id="saturation" min="-100" max="100" value="0">
-                </div>
-                <div class="slider-row">
-                    <div class="sl-head"><span>Сглаживание</span><span class="sl-val" id="smoothingVal">0</span></div>
-                    <input type="range" id="smoothing" min="0" max="100" value="0">
-                </div>
-                <div class="slider-row">
-                    <div class="sl-head"><span>Резкость</span><span class="sl-val" id="sharpnessVal">10</span></div>
-                    <input type="range" id="sharpness" min="0" max="100" value="10">
-                </div>
-            </div>
-            <button class="btn-generate" id="generateBtn">Сгенерировать макет</button>
+                <button class="settings-reset" id="resetSettings" type="button">Сбросить настройки</button>
+            </details>
+            <button class="btn-generate" id="generateBtn">Сгенерировать эскиз</button>
         </div>
 
         <!-- 5. ИНСТРУМЕНТЫ (скрыты до генерации) -->
@@ -1017,6 +1151,89 @@ const sliderVals = {
     sharpness:  document.getElementById('sharpnessVal'),
 };
 
+// В интерьере перемещаем тот же canvas. Смена вида не меняет эскиз и историю.
+const canvasFrame=document.getElementById('canvasFrame');
+const viewSwitch=document.getElementById('viewSwitch');
+const viewStatus=document.getElementById('viewStatus');
+const zoomBtn=document.getElementById('zoomBtn');
+const roomPhoto=document.getElementById('roomPhoto');
+let requestedView='grid';
+let viewRequest=0;
+
+function setZoom(enabled){
+    canvasFrame.classList.toggle('zoomed',enabled);
+    zoomBtn.setAttribute('aria-label',enabled?'Отдалить':'Приблизить');
+}
+zoomBtn.addEventListener('click',()=>setZoom(!canvasFrame.classList.contains('zoomed')));
+
+// Размеры в см. На обоих фонах 1254×1254 паз находится на высоте 73,35% кадра.
+// Ширина передней грани подставки в исходных фотографиях — 183 и 312 пикселей.
+const smallStand={file:'preview-shelf-32.webp',width:14,pixels:183};
+const largeStand={file:'preview-shelf.webp',width:22,pixels:312};
+const formats={
+    32:{side:25.5,stand:smallStand},
+    48:{side:38.5,stand:largeStand},
+    64:{side:51.2,stand:largeStand} // Оценка по шагу 8 мм для виртуальной сетки.
+};
+function updateSceneSize(){
+    const {side,stand}=formats[gridSize];
+    // У стены ориентируемся на конверты пластинок (~31 см на 153 пикселя).
+    const wallPxPerCm=153/31;
+    const shelfPxPerCm=largeStand.pixels/largeStand.width;
+    canvasFrame.style.setProperty('--wall-size',(side*wallPxPerCm/1254*100)+'%');
+    canvasFrame.style.setProperty('--shelf-size',(side*shelfPxPerCm/1254*100)+'%');
+    canvasFrame.style.setProperty('--stand-scale',stand.width*shelfPxPerCm/stand.pixels);
+    if(canvasFrame.dataset.view && requestedView===canvasFrame.dataset.view){
+        const cm=String(side).replace('.',',');
+        viewStatus.textContent=cm+' × '+cm+' см · Масштаб примерный';
+    }
+}
+
+async function selectView(mode){
+    const request=++viewRequest;
+    requestedView=mode;
+    for(const button of viewSwitch.querySelectorAll('button')){
+        button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+    }
+    setZoom(false);
+    zoomBtn.hidden=true;
+    viewStatus.textContent='';
+    if(mode==='grid'){
+        delete canvasFrame.dataset.view;
+        if(hasGenerated) drawPreview();
+        return;
+    }
+    viewStatus.textContent='Загружаем интерьер…';
+    try {
+        // Загружаем только выбранную сцену. Во время загрузки эскиз остаётся доступен.
+        const photo=new Image();
+        photo.src=mode==='wall'?'preview-wall.webp':formats[gridSize].stand.file;
+        await photo.decode();
+        if(request!==viewRequest) return;
+        roomPhoto.src=photo.src;
+        roomPhoto.alt=mode==='wall'?'Стена над тумбой с проигрывателем':'Полка с деревянной подставкой';
+        canvasFrame.dataset.view=mode;
+        drawPreview();
+        zoomBtn.hidden=false;
+        updateSceneSize();
+    } catch {
+        if(request!==viewRequest) return;
+        selectView('grid');
+        viewStatus.textContent='Не удалось загрузить интерьер. Попробуй ещё раз.';
+    }
+}
+viewSwitch.querySelectorAll('button').forEach(button=>{
+    button.addEventListener('click',()=>selectView(button.dataset.mode));
+});
+
+document.getElementById('resetSettings').addEventListener('click',()=>{
+    for(const [key,slider] of Object.entries(sliders)){
+        slider.value=slider.defaultValue;
+        sliderVals[key].textContent=slider.value;
+    }
+    if(hasGenerated && rawBuffer) runDithering();
+});
+
 // ─── ИНИЦИАЛИЗАЦИЯ ПАЛИТРЫ ────────────────────────────────────────────────────
 function initPalette(){
     paletteGrid.innerHTML='';
@@ -1049,7 +1266,7 @@ document.querySelectorAll('.size-btn').forEach(btn=>{
         document.querySelectorAll('.size-btn').forEach(b=>b.classList.remove('active'));
         btn.classList.add('active');
         gridSize=parseInt(btn.dataset.size);
-        if(cropper) extractRawAndGenerate();
+        if(cropper?.ready) extractRawAndGenerate();
     });
 });
 
@@ -1058,6 +1275,17 @@ imageInput.addEventListener('change',e=>{
     const file=e.target.files[0]; if(!file) return;
     const reader=new FileReader();
     reader.onload=ev=>{
+        // Не показываем предыдущую обложку в комнате во время смены файла.
+        hasGenerated=false;
+        rawBuffer=null;
+        historyStack=[]; redoStack=[];
+        viewSwitch.hidden=true;
+        selectView('grid');
+        for(const el of [canvasFrame,previewMeta,toolsBlock,paletteBlock,breakdownBlock,downloadBlock]){
+            el.style.display='none';
+        }
+        previewPlaceholder.style.display='flex';
+        generateBtn.disabled=true;
         imageToCrop.src=ev.target.result;
         // Обновляем зону загрузки
         uploadZone.classList.add('has-file');
@@ -1073,7 +1301,10 @@ imageInput.addEventListener('change',e=>{
         slidersBlock.style.display='block';
         // Инициализируем кроппер
         if(cropper) cropper.destroy();
-        cropper=new Cropper(imageToCrop,{aspectRatio:1,viewMode:1});
+        cropper=new Cropper(imageToCrop,{
+            aspectRatio:1,viewMode:1,
+            ready(){ generateBtn.disabled=false; }
+        });
     };
     reader.readAsDataURL(file);
 });
@@ -1091,7 +1322,13 @@ uploadZone.addEventListener('drop',e=>{
 });
 
 // ─── ГЕНЕРАЦИЯ ────────────────────────────────────────────────────────────────
-generateBtn.addEventListener('click',()=>{ if(cropper) extractRawAndGenerate(); });
+generateBtn.addEventListener('click',()=>{
+    if(!cropper?.ready) return;
+    extractRawAndGenerate();
+    if(window.matchMedia('(max-width:800px), (max-height:500px)').matches){
+        document.getElementById('previewPanel').scrollIntoView({block:'start'});
+    }
+});
 
 // Строим rawBuffer (усреднённый цвет каждой ячейки сетки, в sRGB 0..255).
 function buildRawBuffer(){
@@ -1132,7 +1369,10 @@ function extractRawAndGenerate(){
     // Настраиваем холст
     previewCanvas.width=gridSize*24;
     previewCanvas.height=gridSize*24;
-    document.getElementById('canvasFrame').style.display='block';
+    canvasFrame.style.display='block';
+    viewSwitch.hidden=false;
+    updateSceneSize();
+    if(requestedView==='shelf') selectView('shelf');
     previewPlaceholder.style.display='none';
     drawPreview();
     // Мета-инфо
@@ -1229,7 +1469,7 @@ function drawPreview(){
     const s = previewCanvas.width / gridSize;
 
     // Заливаем фон тёмным — именно он виден в зазорах между кубиками
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = canvasFrame.dataset.view ? '#181411' : '#ffffff';
     ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
 
     for(let y=0;y<gridSize;y++) for(let x=0;x<gridSize;x++){
@@ -1285,6 +1525,7 @@ document.querySelectorAll('.tool-btn').forEach(btn=>{
     btn.addEventListener('click',()=>{
         document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
         btn.classList.add('active');
+        if(requestedView!=='grid') selectView('grid');
         currentTool=btn.dataset.tool;
         const cursors={brush:'crosshair',fill:'cell',colorize:'pointer'};
         previewCanvas.style.cursor=cursors[currentTool]||'crosshair';
