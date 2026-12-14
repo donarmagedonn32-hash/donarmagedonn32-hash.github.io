@@ -1187,16 +1187,19 @@ zoomBtn.addEventListener('click',()=>setZoom(!canvasFrame.classList.contains('zo
 // Ширина передней грани подставки в исходных фотографиях — 183 и 312 пикселей.
 const smallStand={file:'preview-shelf-32.webp',width:14,pixels:183};
 const largeStand={file:'preview-shelf.webp',width:22,pixels:312};
+// Ширина кадра на полке в см. Для 32×32 повторяем прежний план 48×48,
+// для 48×48 отодвигаем камеру, для 64×64 оставляем исходный кадр.
+const fullShelfCm=1254*largeStand.width/largeStand.pixels;
 const formats={
-    32:{side:25.5,stand:smallStand},
-    48:{side:38.5,stand:largeStand},
-    64:{side:51.2,stand:largeStand} // Оценка по шагу 8 мм для виртуальной сетки.
+    32:{side:25.5,stand:smallStand,shelfCm:58.57},
+    48:{side:38.5,stand:largeStand,shelfCm:71.3},
+    64:{side:51.2,stand:largeStand,shelfCm:fullShelfCm} // Оценка по шагу 8 мм для виртуальной сетки.
 };
 function updateSceneSize(){
-    const {side,stand}=formats[gridSize];
+    const {side,stand,shelfCm}=formats[gridSize];
     // На стене картина 32×32 занимает 17% ширины кадра. Остальные форматы пропорциональны ей.
     const wallFraction=.17*side/formats[32].side;
-    const shelfPxPerCm=largeStand.pixels/largeStand.width;
+    const shelfPxPerCm=1254/shelfCm;
     canvasFrame.style.setProperty('--wall-size',wallFraction*100+'%');
     canvasFrame.style.setProperty('--shelf-size',(side*shelfPxPerCm/1254*100)+'%');
     canvasFrame.style.setProperty('--stand-scale',stand.width*shelfPxPerCm/stand.pixels);
